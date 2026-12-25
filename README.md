@@ -1,40 +1,49 @@
 # Sentry and Jaeger MCP for Codex
 
-Register Sentry and Jaeger as separate MCP servers. Sentry supplies the event
-and trace ID. Jaeger supplies the spans when it has a matching trace.
+Use Sentry to find an event and its trace ID, then look up that trace in Jaeger.
 
 ## Setup
 
-1. Install the [Sentry CLI](https://cli.sentry.dev/) and Codex CLI. Sign in to
-   your Sentry instance through the Sentry CLI:
+Install Codex, Node.js with npm, and the [Sentry CLI](https://cli.sentry.dev/).
+
+1. Create your local configuration:
 
    ```sh
-   sentry auth login --url https://sentry.example.com
+   cp -n .env.example .env.local
+   chmod 600 .env.local
    ```
 
-2. Get the full Streamable HTTP MCP URL from your Jaeger administrator or
-   your existing Workgra connection. A Jaeger dashboard URL alone does not
-   confirm MCP access. For Jaeger's native server, see its
-   [MCP configuration](https://www.jaegertracing.io/docs/2.23/ai/mcp-server/).
+2. Edit `.env.local` using shell assignments. Keep values single-quoted and
+   fill in these settings:
 
-3. Run this from the checkout, substituting both URLs:
+   | Setting | Value |
+   | --- | --- |
+   | `SENTRY_URL` | HTTPS base URL of your Sentry instance |
+   | `SENTRY_AUTH_TOKEN` | Read-only Sentry API token. Leave empty to use an existing Sentry CLI login. |
+   | `JAEGER_MCP_URL` | Complete HTTPS Streamable HTTP MCP endpoint, such as the endpoint configured in Workgra. A dashboard URL alone is insufficient. |
+   | `JAEGER_ACCESS_TOKEN` | Bearer token for the Jaeger MCP endpoint, if it requires one. Leave empty for OAuth or an endpoint that does not require credentials. |
+
+   For Jaeger's native endpoint, see the
+   [Jaeger MCP configuration](https://www.jaegertracing.io/docs/2.23/ai/mcp-server/).
+   Only source a `.env.local` you created or reviewed. Git ignores it.
+
+3. Register or update both entries, then start a new Codex session:
 
    ```sh
-   sh setup.sh https://sentry.example.com https://jaeger.example.com/api/ai/mcp/
+   sh setup.sh
+   codex mcp list
    ```
 
-4. If the Jaeger endpoint advertises OAuth, run
-   `codex mcp login observability-jaeger`. If it instead requires a bearer
-   token, configure the Jaeger entry's `bearer_token_env_var` setting and
-   supply the value through your local secret manager before launching Codex.
-   Keep credentials out of the endpoint URL and repository.
+   Setup stores launcher paths in Codex. The launchers reread `.env.local`
+   each time, so URL or token changes only need a session restart. If you move
+   the checkout, rerun setup.
 
-5. Start a new Codex session. Ask it to look up a Sentry event, extract its
-   trace ID, and fetch the corresponding trace from Jaeger. If Jaeger does not
-   return a match, check its retention window and whether the same trace ID
-   was propagated and sampled.
+## Investigate an event
 
-Sentry uses the official CLI MCP server with inspection tools enabled.
-This setup registers local Codex entries. A deployed Workgra instance can
-reuse its existing Jaeger connector, but needs a reachable Streamable HTTP
-endpoint for Sentry before it can connect independently.
+Ask Codex to fetch a Sentry event, extract its trace ID, and look up the trace
+in Jaeger. If there is no match, check trace propagation, sampling, and
+retention. Sentry exposes its inspection tools, and Jaeger uses its configured
+remote MCP server via a local transport bridge.
+
+These entries are for Codex. The same Jaeger MCP endpoint can be shared with
+Workgra. A deployed Workgra instance needs its own reachable Sentry MCP endpoint.

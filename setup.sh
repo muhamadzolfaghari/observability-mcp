@@ -1,31 +1,15 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 2 ]; then
-  printf '%s\n' 'Usage: sh setup.sh <https-sentry-base-url> <https-jaeger-mcp-url>' >&2
-  exit 2
-fi
-
-for endpoint in "$@"; do
-  case "$endpoint" in
-    https://?*) ;;
-    *) printf '%s\n' 'Both endpoints must use HTTPS.' >&2; exit 2 ;;
-  esac
-done
-
-command -v codex >/dev/null
-command -v sentry >/dev/null
-sentry_command=$(command -v sentry)
-
-for name in observability-sentry observability-jaeger; do
-  if codex mcp get "$name" >/dev/null 2>&1; then
-    printf 'MCP entry already exists: %s\n' "$name" >&2
-    exit 1
-  fi
-done
-
-codex mcp add observability-sentry --env "SENTRY_URL=$1" -- "$sentry_command" mcp --skills inspect
-if ! codex mcp add observability-jaeger --url "$2"; then
-  codex mcp remove observability-sentry
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ ! -f "$root/.env.local" ]; then
+  printf '%s\n' 'Copy .env.example to .env.local and fill in the connection values.' >&2
   exit 1
 fi
+
+sentry_command=$(command -v sentry)
+npx_command=$(command -v npx)
+node_command=$(command -v node)
+
+codex mcp add observability-sentry -- /bin/sh "$root/launch.sh" sentry "$sentry_command"
+codex mcp add observability-jaeger -- /bin/sh "$root/launch.sh" jaeger "$npx_command" "$node_command"
